@@ -46,7 +46,9 @@ jobs:
           ! node bin/create-quickwin.js smoke-bad --template=nope 2>/dev/null
 
       # 每个模板都按真实用户走一遍：生成 → 安装 → tsc + 构建。这一步同时验包名改写、
-      # @types/node 跟随本机 Node 大版本、_gitignore→.gitignore、APP_NAME/APP_TITLE 哨兵
+      # @types/node 跟随本机 Node 大版本、_gitignore→.gitignore、APP_NAME/APP_TITLE 哨兵。
+      # react 模板额外带 live 版（rolldown code splitting + 远程 loader + Pages CI + 下载页）；
+      # minimal 保持朴素单文件（esbuild），只验基础。
       - name: Build every template
         run: |
           for d in templates/*/; do
@@ -55,6 +57,7 @@ jobs:
             cd "smoke-$t"
             test -f .gitignore
             test ! -f _gitignore
+            test -f README.md
             test -f build.ts
             test -f icon.ts
             grep -q "\"name\": \"smoke-$t\"" package.json
@@ -70,9 +73,32 @@ jobs:
             # 所以在这里单独把它们按 Node 侧配置查一遍类型。TS7 起"指定文件 + 目录里有
             # tsconfig"是硬错误（TS5112），故用 --ignoreConfig 明确忽略它
             npx tsc ./build.ts --noEmit --module nodenext --target es2022 --allowImportingTsExtensions --ignoreConfig
-            npm run build
-            test -f dist/app.exe
-            test -f dist/app.js
+            if [ "$t" = "react" ]; then
+              test -f src/entry.ts
+              test -f .github/workflows/ci.yml
+              test -f pages/index.html
+              grep -q '<title>smoke-$t</title>' pages/index.html
+              grep -q '"rolldown"' package.json
+              ! grep -q '"esbuild"' package.json
+              grep -q 'rolldown' README.md
+              # LIVE_BASE 开着：完整版 + live 版（entry.js + chunk-*.js + 远程 loader exe）一起验
+              LIVE_BASE=https://example.github.io/smoke npm run build
+              test -f dist/app.exe
+              test -f dist/app.js
+              test -f dist-live/entry.js
+              test -f dist-live/app-live.exe
+              test -n "$(ls dist-live/chunk-*.js 2>/dev/null)"
+            else
+              test ! -f src/entry.ts
+              test ! -d .github
+              test ! -d pages
+              grep -q '"esbuild"' package.json
+              ! grep -q '"rolldown"' package.json
+              grep -q 'esbuild' README.md
+              npm run build
+              test -f dist/app.exe
+              test -f dist/app.js
+            fi
             node -e "const s=require('fs').statSync('dist/app.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
             # 换底座：--base 仍是 build.ts 的参数，x64 底座更大（验值真被用上）
             SMALL=$(node -p "require('fs').statSync('dist/app.exe').size")
@@ -93,12 +119,17 @@ jobs:
           cat files.txt
           grep -qx 'package/bin/create-quickwin.js' files.txt
           grep -qx 'package/templates/minimal/_gitignore' files.txt
+          grep -qx 'package/templates/minimal/README.md' files.txt
           grep -qx 'package/templates/minimal/src/main.ts' files.txt
           grep -qx 'package/templates/minimal/build.ts' files.txt
+          grep -qx 'package/templates/react/README.md' files.txt
           grep -qx 'package/templates/react/src/main.tsx' files.txt
           grep -qx 'package/templates/react/src/App.tsx' files.txt
+          grep -qx 'package/templates/react/src/entry.ts' files.txt
           grep -qx 'package/templates/react/icon.ts' files.txt
-          ! grep -qE '^package/templates/[^/]+/(dist|node_modules)/' files.txt
+          grep -qx 'package/templates/react/.github/workflows/ci.yml' files.txt
+          grep -qx 'package/templates/react/pages/index.html' files.txt
+          ! grep -qE '^package/templates/[^/]+/(dist|dist-live|dist-pages|node_modules)/' files.txt
           ! grep -qE '^package/templates/[^/]+/\.gitignore$' files.txt
           ! grep -q 'package-lock\.json' files.txt
 

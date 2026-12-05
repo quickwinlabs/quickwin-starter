@@ -1,6 +1,8 @@
 node_modules/
 templates/*/node_modules/
 templates/*/dist/
+templates/*/dist-live/
+templates/*/dist-pages/
 templates/*/package-lock.json
 templates/*/log_*.txt
 *.tgz

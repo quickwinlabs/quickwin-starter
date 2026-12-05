@@ -141,8 +141,17 @@ function patchProject(dir) {
         .replace(/(APP_TITLE\s*=\s*)'[^']*'/, `$1'${esc(title)}'`)
     writeFileSync(cfgPath, cfg)
 
-    // 4) 根 README 带进项目（模板里没有 README，唯一来源就是包根这份）
-    cpSync(join(PKG_ROOT, 'README.md'), join(dir, 'README.md'))
+    // 4) 下载页标题（模板里 {{TITLE}} 哨兵，见 templates/*/pages/index.html）
+    const pagePath = join(dir, 'pages', 'index.html')
+    if (existsSync(pagePath)) {
+        let page = readFileSync(pagePath, 'utf8')
+        if (!page.includes('{{TITLE}}')) {
+            fail(`${template}/pages/index.html 里没有 {{TITLE}} 哨兵，模板可能已改版`)
+        }
+        writeFileSync(pagePath, page.replaceAll('{{TITLE}}', esc(title)))
+    }
+
+    // 5) README 由模板自带的 templates/<t>/README.md 拷贝（上面的复制循环已带进来）
 }
 
 // ── 目标目录 ──
@@ -155,7 +164,7 @@ if (!existsSync(TEMPLATE_DIR)) {
 }
 mkdirSync(target, { recursive: true })
 // .npmignore 只服务打包（排除 node_modules/dist），不进 tarball，也别带进用户项目
-const skip = new Set(['node_modules', 'dist', '.git', '.npmignore', 'package-lock.json'])
+const skip = new Set(['node_modules', 'dist', 'dist-live', 'dist-pages', '.git', '.npmignore', 'package-lock.json'])
 for (const entry of readdirSync(TEMPLATE_DIR)) {
     cpSync(join(TEMPLATE_DIR, entry), join(target, entry), {
         recursive: true,

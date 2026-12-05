@@ -1,0 +1,74 @@
+name: CI
+
+# 构建 + 组装 GitHub Pages 下载页；main push 时部署到 Pages。live 版按需：build.ts 里
+# 没设 LIVE_BASE 就不产 dist-live/，这里也就只发布完整版。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # 脚手架不带 lock 文件（@types/node 跟随生成时的 Node 大版本），故用 npm install
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # 完整版 + live 版：LIVE_BASE 默认按 GitHub Pages 项目站点自动推断
+      # （https://<owner>.github.io/<repo>）；想用自定义域名或 user/org 站点，就在仓库
+      # Settings → Secrets and variables → Actions → Variables 设 LIVE_BASE 覆盖它。
+      # 另外记得在仓库 Settings → Pages 里把 Source 设为 GitHub Actions，deploy-pages 才能部署。
+      - name: Build (tsc + rolldown + brotli embed)
+        env:
+          LIVE_BASE: ${{ vars.LIVE_BASE || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+        run: npm run build
+
+      # 组装 Pages 产物：完整版 + 下载页；有 live 版（设了 LIVE_BASE）再带上它
+      - name: Assemble pages
+        run: |
+          mkdir -p dist-pages
+          cp dist/app.exe dist-pages/app.exe
+          if [ -d dist-live ]; then
+            cp dist-live/app-live.exe dist-pages/app-live.exe
+            cp dist-live/entry.js dist-pages/entry.js
+            cp dist-live/chunk-*.js dist-pages/
+          fi
+          cp pages/index.html dist-pages/index.html
+          touch dist-pages/.nojekyll
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: app-exe
+          path: dist/app.exe
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist-pages
+
+  deploy-pages:
+    # 仅 main 的 push 发布；PR 只构建验证
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
