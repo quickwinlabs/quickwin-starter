@@ -68,7 +68,9 @@ jobs:
             test ! -f package-lock.json
             NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
             grep -q "\"@types/node\": \"^$NODE_MAJOR\"" package.json
-            npm install --no-audit --no-fund
+            # npm 11.16+ 的 install-scripts 严格模式会拦 esbuild/rolldown 的 postinstall 并报错，
+            # 但它们的原生二进制走 optionalDependency，跳过不影响构建，故 --ignore-scripts
+            npm install --no-audit --no-fund --ignore-scripts
             # build.ts / icon.ts 不进 tsconfig 的 include（免得 Node 全局污染运行时视图），
             # 所以在这里单独把它们按 Node 侧配置查一遍类型。TS7 起"指定文件 + 目录里有
             # tsconfig"是硬错误（TS5112），故用 --ignoreConfig 明确忽略它
@@ -77,6 +79,8 @@ jobs:
               test -f src/entry.ts
               test -f .github/workflows/ci.yml
               test -f pages/index.html
+              test -f .npmrc
+              grep -q 'ignore-scripts' .npmrc
               grep -q '<title>smoke-$t</title>' pages/index.html
               grep -q '"rolldown"' package.json
               ! grep -q '"esbuild"' package.json
@@ -92,6 +96,7 @@ jobs:
               test ! -f src/entry.ts
               test ! -d .github
               test ! -d pages
+              test ! -f .npmrc
               grep -q '"esbuild"' package.json
               ! grep -q '"rolldown"' package.json
               grep -q 'esbuild' README.md
@@ -122,6 +127,7 @@ jobs:
           grep -qx 'package/templates/minimal/README.md' files.txt
           grep -qx 'package/templates/minimal/src/main.ts' files.txt
           grep -qx 'package/templates/minimal/build.ts' files.txt
+          grep -qx 'package/templates/react/_npmrc' files.txt
           grep -qx 'package/templates/react/README.md' files.txt
           grep -qx 'package/templates/react/src/main.tsx' files.txt
           grep -qx 'package/templates/react/src/App.tsx' files.txt

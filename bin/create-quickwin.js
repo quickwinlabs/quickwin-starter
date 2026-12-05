@@ -118,6 +118,10 @@ function patchProject(dir) {
     const gi = join(dir, '_gitignore')
     if (existsSync(gi)) renameSync(gi, join(dir, '.gitignore'))
 
+    // npm 打包含不进 .npmrc（默认忽略），故模板里叫 _npmrc
+    const nrc = join(dir, '_npmrc')
+    if (existsSync(nrc)) renameSync(nrc, join(dir, '.npmrc'))
+
     // 2) 包名 + @types/node 版本
     const pkgPath = join(dir, 'package.json')
     let pkg = readFileSync(pkgPath, 'utf8')
