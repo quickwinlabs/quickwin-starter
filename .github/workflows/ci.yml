@@ -71,11 +71,10 @@ jobs:
             # npm 11.16+ 的 install-scripts 严格模式会拦 esbuild/rolldown 的 postinstall 并报错，
             # 但它们的原生二进制走 optionalDependency，跳过不影响构建，故 --ignore-scripts
             npm install --no-audit --no-fund --ignore-scripts
-            # build.ts / icon.ts 不进 tsconfig 的 include（免得 Node 全局污染运行时视图），
-            # 所以在这里单独把它们按 Node 侧配置查一遍类型。TS7 起"指定文件 + 目录里有
-            # tsconfig"是硬错误（TS5112），故用 --ignoreConfig 明确忽略它。
-            # 直接调本地 tsc 而非 npx：npx 找不到时会去下载废弃的 tsc 包并静默失败
-            ./node_modules/.bin/tsc ./build.ts --noEmit --module nodenext --target es2022 --allowImportingTsExtensions --ignoreConfig
+            # build.ts / icon.ts 不进 tsconfig 的 include（免得 Node 全局污染运行时视图）。
+            # 这里不再单独 tsc 查它们：typescript 7 原生 tsc 在 runner 上处理 rolldown 的
+            # 巨型 .d.ts 会静默崩溃（本地正常），而下方 npm run build 本来就会 node build.ts
+            # 真正执行这两者，执行期错误照样暴露。
             if [ "$t" = "react" ]; then
               test -f src/entry.ts
               test -f .github/workflows/ci.yml
