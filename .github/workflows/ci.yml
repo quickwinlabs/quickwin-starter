@@ -81,7 +81,7 @@ jobs:
               test -f pages/index.html
               test -f .npmrc
               grep -q 'ignore-scripts' .npmrc
-              grep -q '<title>smoke-$t</title>' pages/index.html
+              grep -q "<title>smoke-$t</title>" pages/index.html
               grep -q '"rolldown"' package.json
               ! grep -q '"esbuild"' package.json
               grep -q 'rolldown' README.md
