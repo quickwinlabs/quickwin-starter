@@ -53,7 +53,7 @@ npm create -y quickwin@latest myapp -- --template=minimal
 2. 用 rolldown 编译 JS bundle（`dist\app.js`）
 3. 将图标嵌入 exe 底座（没有 `assets/icon.svg` 就跳过）
 4. 将 JS bundle 压缩并嵌入 exe
-5. 设了 `LIVE_BASE` 时另产 live 版：`dist-live\` 里 `entry.js` + `chunk-*.js` + `app-live.exe`（后者只内嵌远程 loader，启动时拉最新代码）
+5. 设了 `LIVE_BASE` 时另产 live 版：`dist\` 里 `entry.js` + `chunk-*.js` + `app-live.exe`（后者只内嵌远程 loader，启动时拉最新代码）
 
 ## 底座
 
@@ -92,7 +92,7 @@ import(`https://hostname/app.js?${Date.now()}`)
 - `Date.now()` 保证每次都取新版，否则要设置响应头 `Cache-Control: no-cache`。
 - 可以配置 Code Splitting 利用缓存减少资源加载时间。
 
-生成的项目自带这套 live 版：`build.ts` 里设 `LIVE_BASE`（你的 GitHub Pages 地址）再 `npm run build`，会额外产出 `dist-live\`（`entry.js` + `chunk-*.js` + `app-live.exe`）。`.github/workflows/ci.yml` 会在 main push 时把完整版 + live 版 + 下载页（`pages/index.html`）部署到 GitHub Pages；`LIVE_BASE` 在 CI 里按 GitHub Pages 项目站点自动推断（`https://<owner>.github.io/<repo>`），要覆盖就设仓库变量 `LIVE_BASE`。
+生成的项目自带这套 live 版：`build.ts` 里设 `LIVE_BASE`（你的 GitHub Pages 地址）再 `npm run build`，会额外产出 `dist\entry.js`、`dist\chunk-*.js`、`dist\app-live.exe`。`.github/workflows/ci.yml` 会在 main push 时把完整版 + live 版 + 下载页（`pages/index.html`）部署到 GitHub Pages；`LIVE_BASE` 在 CI 里按 GitHub Pages 项目站点自动推断（`https://<owner>.github.io/<repo>`），要覆盖就设仓库变量 `LIVE_BASE`。
 
 ## License
 

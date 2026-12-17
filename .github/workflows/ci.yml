@@ -89,9 +89,9 @@ jobs:
               LIVE_BASE=https://example.github.io/smoke npm run build
               test -f dist/app.exe
               test -f dist/app.js
-              test -f dist-live/entry.js
-              test -f dist-live/app-live.exe
-              test -n "$(ls dist-live/chunk-*.js 2>/dev/null)"
+              test -f dist/entry.js
+              test -f dist/app-live.exe
+              test -n "$(ls dist/chunk-*.js 2>/dev/null)"
             else
               test ! -f src/entry.ts
               test ! -d .github
@@ -135,7 +135,7 @@ jobs:
           grep -qx 'package/templates/react/icon.ts' files.txt
           grep -qx 'package/templates/react/.github/workflows/ci.yml' files.txt
           grep -qx 'package/templates/react/pages/index.html' files.txt
-          ! grep -qE '^package/templates/[^/]+/(dist|dist-live|dist-pages|node_modules)/' files.txt
+          ! grep -qE '^package/templates/[^/]+/(dist|node_modules)/' files.txt
           ! grep -qE '^package/templates/[^/]+/\.gitignore$' files.txt
           ! grep -q 'package-lock\.json' files.txt
 

@@ -168,7 +168,7 @@ if (!existsSync(TEMPLATE_DIR)) {
 }
 mkdirSync(target, { recursive: true })
 // .npmignore 只服务打包（排除 node_modules/dist），不进 tarball，也别带进用户项目
-const skip = new Set(['node_modules', 'dist', 'dist-live', 'dist-pages', '.git', '.npmignore', 'package-lock.json'])
+const skip = new Set(['node_modules', 'dist', '.git', '.npmignore', 'package-lock.json'])
 for (const entry of readdirSync(TEMPLATE_DIR)) {
     cpSync(join(TEMPLATE_DIR, entry), join(target, entry), {
         recursive: true,
