@@ -51,7 +51,10 @@ function embed(exe: Buffer, js: Buffer): Buffer {
     return Buffer.concat([exe, packed, tail])
 }
 
-const roll = (input: string) => rolldown({ input, external: EXTERNALS, platform: 'browser', transform: TRANSFORM })
+// QuickWin 不是浏览器也不是 Node：用中性平台，避免命中依赖的 browser/node 条件
+// （browser 会把引用 DOM 的专属入口打进来，QuickWin 没有 DOM）；neutral 默认不解析
+// mainFields，当前依赖都走 exports 不受影响
+const roll = (input: string) => rolldown({ input, external: EXTERNALS, platform: 'neutral', transform: TRANSFORM })
 
 // 图标盖进底座
 let exe: Buffer = readFileSync(exeSrc)
