@@ -177,7 +177,7 @@ console.log(`
 下一步:
   cd ${opts.dir}
   npm install
-  npm run build          # → dist\<APP_NAME>.exe（名随 src/config.ts 的 APP_NAME）
+  npm run build          # → dist\\<APP_NAME>.exe（名随 src/config.ts 的 APP_NAME）
   dist\\<APP_NAME>.exe    # XP 及以上，直接跑；加 -o CON 可看 stdout
 
 程序入口 src/main.ts，应用名/标题/exe 名 src/config.ts，打包与底座 build.ts。
