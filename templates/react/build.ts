@@ -1,65 +1,59 @@
 /// <reference types="node" />
-// 构建链：tsc 类型检查 → rolldown 打包 → 图标盖进底座 exe → brotli 内嵌
-// 完整版：dist/app.exe（单文件，动态 import 全内联）
-// live 版：设 LIVE_BASE 额外产 dist/ 下的 entry.js + chunk-*.js + app-live.exe
-//         （后者只内嵌远程 loader，启动时拉最新代码）
-// 图标：assets/icon.svg 现场渲染，无生成产物；必须在嵌 JS 之前（resedit 重写 PE 不保留尾部数据）
-// 内嵌格式：[exe][brotli(js)][u32 长度]["QWBR"]，运行时据此定位
-// 用法：node build.ts [--base=x64]，默认 x86-nowasm
+// 构建：rolldown 打包 → 图标盖进底座 exe → brotli 内嵌
+// 完整版 dist/<APP_NAME>.exe；设 LIVE_BASE（多个用逗号分隔）另产 live 版与下载页
+// 内嵌格式：[exe][brotli(js)][u32 长度]["QWBR"]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { parseArgs } from 'node:util'
 import { brotliCompressSync } from 'node:zlib'
 import { rolldown } from 'rolldown'
-import { setIcon } from './icon.ts'         // Node 类型剥离直接跑 .ts，故带扩展名
+import { setIcon } from './icon.ts'
+import { APP_NAME } from './src/config.ts'
 
-// 底座 → 包内的预备 exe（不带 -nowasm 即带 WebAssembly）
+// 换底座就改 BASE（可选 x64 | x64-nowasm | x86 | x86-nowasm）
+const BASE = 'x86-nowasm'
 const BASES = {
-    'x64': 'qwin.exe',                      // x64 全功能
-    'x64-nowasm': 'qwin-nowasm.exe',        // x64、体积次小（Vista+）
-    'x86': 'qwin-x86.exe',                  // 32 位 + WebAssembly
-    'x86-nowasm': 'qwin-nowasm-x86.exe',    // 32 位、体积最小、XP 可跑，只缺 WebAssembly.*（默认）
+    'x64': 'qwin.exe',
+    'x64-nowasm': 'qwin-nowasm.exe',
+    'x86': 'qwin-x86.exe',
+    'x86-nowasm': 'qwin-nowasm-x86.exe',
 } as const
-const ENTRY = 'src/main.tsx'
-const ENTRY_LIVE = 'src/entry.ts'           // live 版入口：只 import(main.tsx)，rolldown 据此拆 chunk
-const OUT = 'dist'                          // 所有产物都放这里
-const ICON_SVG = 'assets/icon.svg'          // 换图标就改这个文件
-// 填 GitHub Pages 地址（https://<user>.github.io/<repo>）才额外产 live 版；本地用环境变量注入，
-// 模板自带的 ci.yml 会在 CI 里自动推断该地址（仓库变量 LIVE_BASE 可覆盖）
-const LIVE_BASE = process.env.LIVE_BASE || ''
 
-// 内置模块由 exe 运行时提供，不打包；NODE_ENV 让 react 用生产版，DEBUG 是 react-qw 的裸全局
+const ENTRY = 'src/main.tsx'
+const ENTRY_LIVE = 'src/entry.ts'   // live 入口：只 import(main.tsx)，据此拆 chunk
+const OUT = 'dist'
+const ICON_SVG = 'assets/icon.svg'
+// exe 文件名跟 src/config.ts 的 APP_NAME（脚手架按项目名改写）；sanitize 防手改出非法文件名
+const appName = APP_NAME.replace(/[^a-z0-9._-]+/gi, '-') || 'app'
+// 设成 GitHub Pages 地址（多个用逗号分隔）才产 live 版；CI 会自动推断
+// 逗号在 base URL 里不会出现；每项去首尾空白（容忍 ", "）和尾部斜杠
+const LIVE_BASES = (process.env.LIVE_BASE || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+
+// exe 运行时提供的内置模块；NODE_ENV/DEBUG 走生产版
 const EXTERNALS = ['gui', 'std', 'os', 'sock', 'ffi', 'wolfssl', 'brotli']
 const TRANSFORM = {
     jsx: 'react-jsx',
     define: { 'process.env.NODE_ENV': '"production"', DEBUG: 'false' },
 } as const
 
-// ── 参数：--base=xxx / --base xxx ──
-const { values } = parseArgs({ options: { base: { type: 'string', default: 'x86-nowasm' } } })
-const exeName = BASES[values.base as keyof typeof BASES]
-if (!exeName) {
-    console.error(`unknown base "${values.base}"; valid: ${Object.keys(BASES).join(' | ')}`)
-    process.exit(1)
-}
+// BASE 必须是 BASES 的键（字面量），改错类型检查会拦（TS7053）
+const exeName = BASES[BASE]
 const exeSrc = `node_modules/quickwin/${exeName}`
-if (!existsSync(exeSrc)) {
-    console.error(`${exeSrc} not found — run npm install first`)
-    process.exit(1)
-}
+// 底座缺失会在下方 readFileSync(exeSrc) 抛 ENOENT
 
-/** [exe][brotli(js)][u32 长度]["QWBR"]；不改动传入的 exe，可复用 */
+/** [exe][brotli(js)][u32 长度]["QWBR"] */
 function embed(exe: Buffer, js: Buffer): Buffer {
-    const packed = brotliCompressSync(js)       // 不传参数即最高质量（q11）
+    const packed = brotliCompressSync(js)
     const tail = Buffer.alloc(8)
     tail.writeUInt32LE(packed.length)
     tail.write('QWBR', 4, 'ascii')
     return Buffer.concat([exe, packed, tail])
 }
 
-/** 共用配置的 rolldown 打包器 */
 const roll = (input: string) => rolldown({ input, external: EXTERNALS, platform: 'browser', transform: TRANSFORM })
 
-// ── stage 1: 图标盖进底座 ──
+// 图标盖进底座
 let exe: Buffer = readFileSync(exeSrc)
 if (existsSync(ICON_SVG)) {
     const plainLen = exe.length
@@ -69,39 +63,47 @@ if (existsSync(ICON_SVG)) {
     console.log(`[1/3] icon skipped (${ICON_SVG} 不存在)`)
 }
 
-// ── stage 2: 完整版（单文件，动态 import 全内联）──
-console.log(`[2/3] rolldown full (base=${values.base} -> ${exeName})`)
+// 完整版（单文件，动态 import 全内联）
+console.log(`[2/3] rolldown full (base=${BASE} -> ${exeName})`)
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 await (await roll(ENTRY)).write({ file: `${OUT}/app.js`, format: 'es', codeSplitting: false })
 const js = readFileSync(`${OUT}/app.js`)
 const full = embed(exe, js)
-writeFileSync(`${OUT}/app.exe`, full)
-console.log(`      ${OUT}/app.exe: ${exeName} ${exe.length}B + js ${js.length}B -> brotli -> ${full.length}B`)
+writeFileSync(`${OUT}/${appName}.exe`, full)
+console.log(`      ${OUT}/${appName}.exe: ${exeName} ${exe.length}B + js ${js.length}B -> brotli -> ${full.length}B`)
 
-// ── stage 3: live 版（入口 + hash chunk；exe 只内嵌远程 loader）──
-if (!LIVE_BASE) {
-    console.log(`[3/3] live 跳过：设 LIVE_BASE（如 https://<user>.github.io/<repo>）才产 ${OUT}/ 下的 live 文件`)
+// live 版（入口 + hash chunk；exe 只内嵌远程 loader）
+if (LIVE_BASES.length === 0) {
+    console.log(`[3/3] live 跳过：设 LIVE_BASE 才产 ${OUT}/ 下的 live 文件`)
 } else {
-    console.log(`[3/3] live (${LIVE_BASE})`)
+    console.log(`[3/3] live (${LIVE_BASES.join(', ')})`)
     await (await roll(ENTRY_LIVE)).write({
         dir: OUT,
         format: 'es',
-        entryFileNames: 'entry.js',                 // 入口固定名（loader 每次带新 ts 拉它）
-        chunkFileNames: 'chunk-[name]-[hash].js',   // 内容 hash 命名，命中磁盘缓存复用
+        entryFileNames: 'entry.js',
+        // --IMM-- 标记内容寻址的不可变 chunk：文件名带内容 hash，服务器可据此配 Cache-Control: immutable
+        chunkFileNames: 'chunk-[name]--IMM--[hash].js',
         codeSplitting: {
             groups: [
-                // 库不变则 hash 不变：react 单独成 chunk，业务小 chunk 更新不影响它
                 { name: 'react-vendor', test: /node_modules[\\/]react[\\/]/, priority: 20 },
                 { name: 'vendor', test: /node_modules/, priority: 10 },
             ],
         },
     })
     const loader =
-        `const BASE = ${JSON.stringify(LIVE_BASE)}\n` +
-        `try { await import(BASE + '/entry.js?ts=' + Date.now()) }\n` +
-        `catch (e) { console.log('live entry load failed:', e) }\n`     // quickwin 无 console.error
+        `const BASES = ${JSON.stringify(LIVE_BASES)}\n` +
+        `for (const base of BASES) {\n` +
+        `    try { await import(base + '/entry.js?ts=' + Date.now()); break }\n` +
+        `    catch (e) { console.log('live entry load failed:', base, e) }\n` +
+        `}\n`
     const liveExe = embed(exe, Buffer.from(loader, 'utf8'))
-    writeFileSync(`${OUT}/app-live.exe`, liveExe)
-    console.log(`      ${OUT}/app-live.exe: base ${exe.length}B + loader -> ${liveExe.length}B`)
+    writeFileSync(`${OUT}/${appName}-live.exe`, liveExe)
+    console.log(`      ${OUT}/${appName}-live.exe: base ${exe.length}B + loader -> ${liveExe.length}B`)
 }
+
+// 下载页：把 pages/index.html 里的 {{APP}} 换成 APP_NAME（标题 + 两个下载链接），
+// 这样改 config.ts 的 APP_NAME 后重新 build，页面就跟着变
+const indexHtml = readFileSync('pages/index.html', 'utf8').replaceAll('{{APP}}', appName)
+writeFileSync(`${OUT}/index.html`, indexHtml)
+console.log(`      ${OUT}/index.html: {{APP}} -> ${appName}`)

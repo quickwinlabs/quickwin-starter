@@ -20,8 +20,8 @@
 npm create -y quickwin@latest myapp
 cd myapp
 npm install
-npm run build        # tsc 类型检查 → rolldown → 图标 → 内嵌，产出 dist\app.exe（设 LIVE_BASE 另有 live 版）
-dist\app.exe         # 直接运行；exe 里嵌的是 QuickJS，运行时不经过 Node
+npm run build        # tsc 类型检查 → rolldown → 图标 → 内嵌，产出 dist\<APP_NAME>.exe（设 LIVE_BASE 另有 live 版）
+dist\<APP_NAME>.exe   # 直接运行；exe 里嵌的是 QuickJS，运行时不经过 Node
 ```
 
 默认模板是 `react`：JSX 声明式界面 + 系统托盘示例（关窗只是隐藏，托盘图标左键恢复、右键出菜单）。想从最朴素的骨架起步：
@@ -38,28 +38,29 @@ npm create -y quickwin@latest myapp -- --template=minimal
 | `src/entry.ts` | live 版入口（只拉主模块，rolldown 据此拆 hash chunk） |
 | `src/App.tsx` | 界面：`useState` 计数器 + 按钮/输入框 |
 | `src/tray.ts` | 系统托盘：图标、左键恢复、右键菜单 |
-| `src/config.ts` | 应用名与窗口标题 |
-| `build.ts` | 构建脚本；`node build.ts --base=x64` 换底座，设 `LIVE_BASE` 产 live 版 |
+| `src/config.ts` | 应用名：窗口标题、exe 文件名、下载页标题都源自它 |
+| `build.ts` | 构建脚本；改 `BASE` 常量换底座，设 `LIVE_BASE` 产 live 版，并生成下载页 |
 | `icon.ts` | `icon.svg` → 多条目 ICO，写回 exe |
 | `assets/icon.svg` | 图标的唯一来源，改它即可 |
 | `.github/workflows/ci.yml` | 构建并部署 GitHub Pages 下载页（main push 时） |
-| `pages/index.html` | 下载页（`app.exe` / `app-live.exe` 链接） |
+| `pages/index.html` | 下载页模板（`{{APP}}` 由 build.ts 替换，链接跟 `APP_NAME` 走） |
 
 ## Build 流程
 
-`npm run build` = `tsc && node build.ts`
+`npm run build` = `tsc && tsc -p tsconfig.build.json && node build.ts`
 
-1. 类型检查，QuickWin 有完整的 TypeScript 类型支持
+1. 类型检查（`src` 与 build 脚本），QuickWin 有完整的 TypeScript 类型支持
 2. 用 rolldown 编译 JS bundle（`dist\app.js`）
 3. 将图标嵌入 exe 底座（没有 `assets/icon.svg` 就跳过）
 4. 将 JS bundle 压缩并嵌入 exe
-5. 设了 `LIVE_BASE` 时另产 live 版：`dist\` 里 `entry.js` + `chunk-*.js` + `app-live.exe`（后者只内嵌远程 loader，启动时拉最新代码）
+5. 设了 `LIVE_BASE` 时另产 live 版：`dist\` 里 `entry.js` + `chunk-*.js` + `<APP_NAME>-live.exe`（后者只内嵌远程 loader，启动时拉最新代码）
+6. 生成下载页 `dist\index.html`（`pages/index.html` 里的 `{{APP}}` 替换成 `APP_NAME`）
 
 ## 底座
 
-默认 `x86-nowasm`，换法见「生成的项目」表里 `build.ts` 那行：
+默认 `x86-nowasm`，改 `build.ts` 里的 `BASE` 常量即可：
 
-| `--base=` | 取舍 |
+| `BASE` | 取舍 |
 | --- | --- |
 | `x86-nowasm` | 默认。最小（约 1.3MB），XP 可跑，只缺 `WebAssembly.*` |
 | `x86` | 加 WebAssembly，仍是 32 位 |
@@ -68,12 +69,12 @@ npm create -y quickwin@latest myapp -- --template=minimal
 
 ## 运行
 
-产物位于 `dist\app.exe`，是自包含的 exe，直接双击运行即可。GUI 程序没有控制台，要看输出：
+产物位于 `dist\<APP_NAME>.exe`，是自包含的 exe，直接双击运行即可。GUI 程序没有控制台，要看输出：
 
 ```bash
-dist\app.exe -o CON     # 分配控制台
-dist\app.exe -o LOG     # 或者落一份日志，自动用当前时间命名
-dist\app.exe -o app.log # 或者写到指定文件
+dist\<APP_NAME>.exe -o CON     # 分配控制台
+dist\<APP_NAME>.exe -o LOG     # 或者落一份日志，自动用当前时间命名
+dist\<APP_NAME>.exe -o app.log # 或者写到指定文件
 ```
 
 ## 运行时能力
@@ -91,8 +92,9 @@ import(`https://hostname/app.js?${Date.now()}`)
 - QuickWin 支持 HTTP 缓存：响应带 `Cache-Control: max-age` 时会落盘到 exe 同目录的 `_cache\`。
 - `Date.now()` 保证每次都取新版，否则要设置响应头 `Cache-Control: no-cache`。
 - 可以配置 Code Splitting 利用缓存减少资源加载时间。
+- live 版的 chunk 文件名带 `--IMM--`（如 `chunk-vendor--IMM--a1b2c3.js`），内容不变则文件名不变：服务器可对这些 chunk 设 `Cache-Control: immutable`（永久缓存），只有 `entry.js` 每次带 `?ts=` 强取新版。
 
-生成的项目自带这套 live 版：`build.ts` 里设 `LIVE_BASE`（你的 GitHub Pages 地址）再 `npm run build`，会额外产出 `dist\entry.js`、`dist\chunk-*.js`、`dist\app-live.exe`。`.github/workflows/ci.yml` 会在 main push 时把完整版 + live 版 + 下载页（`pages/index.html`）部署到 GitHub Pages；`LIVE_BASE` 在 CI 里按 GitHub Pages 项目站点自动推断（`https://<owner>.github.io/<repo>`），要覆盖就设仓库变量 `LIVE_BASE`。
+生成的项目自带这套 live 版：`build.ts` 里设 `LIVE_BASE`（你的 GitHub Pages 地址）再 `npm run build`，会额外产出 `dist\entry.js`、`dist\chunk-*.js`、`dist\<APP_NAME>-live.exe`。`.github/workflows/ci.yml` 会在 main push 时把完整版 + live 版 + 下载页（`build.ts` 生成的 `dist\index.html`）部署到 GitHub Pages；`LIVE_BASE` 在 CI 里按 GitHub Pages 项目站点自动推断（`https://<owner>.github.io/<repo>`），要覆盖就设仓库变量 `LIVE_BASE`。
 
 ## License
 

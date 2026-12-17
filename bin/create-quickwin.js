@@ -11,12 +11,12 @@
 // 漂到生成器不认识的样子（哨兵、占位包名都是双方约定）。
 //
 // 底座不由脚手架选：生成的 build 脚本就是 node build.ts（默认 x86-nowasm），要换底座
-// 就手改那一行（node build.ts --base=x64，可选值见模板 build.ts 的 BASES）。
+// 就改生成的 build.ts 里的 BASE 常量（可选值见该文件的 BASES）。
 //
 // 模板契约（templates/ 下每个目录都要满足，patchProject 靠它打补丁）：
 //   _gitignore → .gitignore            （npm 打包含不进 .gitignore，故源文件叫 _gitignore）
 //   package.json: "name": "quickwin-app" 占位名 + @types/node（版本按本机 Node 主版本改写）
-//   src/config.ts: APP_NAME / APP_TITLE 哨兵
+//   src/config.ts: APP_NAME 哨兵（APP_TITLE 为 minimal 这类模板才有，存在才改写）
 import {
     cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync,
 } from 'node:fs'
@@ -30,7 +30,7 @@ const DEFAULT_TEMPLATE = 'react'
 const VERSION = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8')).version
 const PKG_NAME_PLACEHOLDER = 'quickwin-app'      // templates/*/package.json 里的占位名
 const NODE_MAJOR = process.versions.node.split('.')[0]   // @types/node 大版本 = Node 大版本
-const DEFAULT_BASE = 'x86-nowasm'                // 仅用于提示；真值在模板 build.ts 的 DEFAULT_BASE
+const DEFAULT_BASE = 'x86-nowasm'                // 仅用于提示；真值在模板 build.ts 的 BASE
 
 // 可用模板 = templates/ 下的目录名（不写死数组：加模板只加目录，这里自动跟上）
 function templates() {
@@ -57,12 +57,12 @@ create-quickwin ${VERSION} —— 生成一个 QuickWin 桌面应用骨架
 选项:
   --template=<名字>  用哪个模板（默认 ${DEFAULT_TEMPLATE}）
                     ${templates().join(' | ')}
-  --title=<标题>     窗口标题（默认取目录名）
+  --title=<标题>     窗口标题（默认取目录名；仅对含 APP_TITLE 的模板生效）
   --force, -f        目标目录非空时也照写
   --version, -v      打印版本
   --help, -h         本帮助
 
-底座默认 ${DEFAULT_BASE}（写死在生成的 build 脚本里；要换就手改那一行）：
+底座默认 ${DEFAULT_BASE}（写死在生成的 build.ts 的 BASE 常量；要换就改它）：
   x86-nowasm  最小、XP 可跑，只缺 WebAssembly.*（默认）
   x86         加 WebAssembly，仍是 32 位
   x64-nowasm  x64、体积次小，Vista+
@@ -84,8 +84,7 @@ for (let i = 0; i < argv.length; i++) {
         process.exit(0)
     } else if (a === '--force' || a === '-f') opts.force = true
     else if (a.startsWith('--base')) {
-        fail('--base 不再是脚手架选项：改生成的 package.json 里 build 脚本即可' +
-            '（"tsc && node build.ts --base=x64"，可选值见 build.ts 的 BASES）')
+        fail('--base 已移除：改生成的 build.ts 里的 BASE 常量即可（可选值见该文件 BASES）')
     }
     else if (a === '--template' || a.startsWith('--template=')) opts.template = val('--template')
     else if (a === '--title' || a.startsWith('--title=')) opts.title = val('--title')
@@ -135,27 +134,20 @@ function patchProject(dir) {
         .replace(/"@types\/node":\s*"[^"]*"/, `"@types/node": "^${NODE_MAJOR}"`)
     writeFileSync(pkgPath, pkg)
 
-    // 3) 窗口类名 / 标题
+    // 3) 应用名 / 标题
     const cfgPath = join(dir, 'src', 'config.ts')
     let cfg = readFileSync(cfgPath, 'utf8')
-    if (!/APP_NAME\s*=\s*'/.test(cfg) || !/APP_TITLE\s*=\s*'/.test(cfg)) {
-        fail(`${template}/src/config.ts 里没有 APP_NAME/APP_TITLE 哨兵，模板可能已改版`)
+    if (!/APP_NAME\s*=\s*'/.test(cfg)) {
+        fail(`${template}/src/config.ts 里没有 APP_NAME 哨兵，模板可能已改版`)
     }
     cfg = cfg.replace(/(APP_NAME\s*=\s*)'[^']*'/, `$1'${esc(pkgName)}'`)
-        .replace(/(APP_TITLE\s*=\s*)'[^']*'/, `$1'${esc(title)}'`)
+    // APP_TITLE 是仍用窗口标题的模板（minimal）才有的；react 已删，存在才改写
+    if (/APP_TITLE\s*=\s*'/.test(cfg)) {
+        cfg = cfg.replace(/(APP_TITLE\s*=\s*)'[^']*'/, `$1'${esc(title)}'`)
+    }
     writeFileSync(cfgPath, cfg)
 
-    // 4) 下载页标题（模板里 {{TITLE}} 哨兵，见 templates/*/pages/index.html）
-    const pagePath = join(dir, 'pages', 'index.html')
-    if (existsSync(pagePath)) {
-        let page = readFileSync(pagePath, 'utf8')
-        if (!page.includes('{{TITLE}}')) {
-            fail(`${template}/pages/index.html 里没有 {{TITLE}} 哨兵，模板可能已改版`)
-        }
-        writeFileSync(pagePath, page.replaceAll('{{TITLE}}', esc(title)))
-    }
-
-    // 5) README 由模板自带的 templates/<t>/README.md 拷贝（上面的复制循环已带进来）
+    // 4) 下载页占位符 {{APP}} 由 build.ts 在构建时替换（跟 APP_NAME 走），脚手架不碰 HTML
 }
 
 // ── 目标目录 ──
@@ -185,8 +177,8 @@ console.log(`
 下一步:
   cd ${opts.dir}
   npm install
-  npm run build          # → dist/app.exe
-  dist\\app.exe           # XP 及以上，直接跑；加 -o CON 可看 stdout
+  npm run build          # → dist\<APP_NAME>.exe（名随 src/config.ts 的 APP_NAME）
+  dist\\<APP_NAME>.exe    # XP 及以上，直接跑；加 -o CON 可看 stdout
 
-程序入口 src/main.ts，应用名/标题 src/config.ts，打包与底座 build.ts。
+程序入口 src/main.ts，应用名/标题/exe 名 src/config.ts，打包与底座 build.ts。
 `)

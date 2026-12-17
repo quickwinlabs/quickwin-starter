@@ -13,7 +13,7 @@ import {
     IDI, ImageType, LoadImageFlag, MenuFlag, NotifyIconCmd, NotifyIconFlag,
     ShowWindowCmd, TrackPopupMenuFlag, WmMsg,
 } from 'quickwin/constants'
-import { APP_TITLE } from './config.ts'
+import { APP_NAME } from './config.ts'
 
 const WM_TRAY = 0x8001      // WM_APP + 1
 const CMD_SHOW = 1          // TrackPopupMenu 的返回值就是菜单项 ID
@@ -33,7 +33,7 @@ export function installTray(hwnd: gui.HWND) {
         uFlags: NotifyIconFlag.MESSAGE | NotifyIconFlag.ICON | NotifyIconFlag.TIP,
         uCallbackMessage: WM_TRAY,
         hIcon,
-        szTip: APP_TITLE,
+        szTip: APP_NAME,
     })
     if (!added) print('[tray] Shell_NotifyIcon(ADD) failed')
 

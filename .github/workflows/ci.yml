@@ -29,7 +29,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org # 发布步骤取 token 用
 
-      # 脚手架只改写应用名/标题与 @types/node 版本；底座不由它选（生成的 build 脚本
+      # 脚手架只改写应用名（src/config.ts 的 APP_NAME）与 @types/node 版本；底座不由它选（生成的 build 脚本
       # 就是 node build.ts，默认 x86-nowasm），用户要换就手改那一行
       # 脚手架本身的语法不用单独查——node 整文件解析先于执行，真有语法错这步就报错了
 
@@ -46,7 +46,7 @@ jobs:
           ! node bin/create-quickwin.js smoke-bad --template=nope 2>/dev/null
 
       # 每个模板都按真实用户走一遍：生成 → 安装 → tsc + 构建。这一步同时验包名改写、
-      # @types/node 跟随本机 Node 大版本、_gitignore→.gitignore、APP_NAME/APP_TITLE 哨兵。
+      # @types/node 跟随本机 Node 大版本、_gitignore→.gitignore、APP_NAME 哨兵。
       # react 模板额外带 live 版（rolldown code splitting + 远程 loader + Pages CI + 下载页）；
       # minimal 保持朴素单文件（esbuild），只验基础。
       - name: Build every template
@@ -62,7 +62,6 @@ jobs:
             test -f icon.ts
             grep -q "\"name\": \"smoke-$t\"" package.json
             grep -q "APP_NAME = 'smoke-$t'" src/config.ts
-            grep -q '"build": "tsc && node build.ts"' package.json
             ! grep -q -- '--base' package.json
             # 模板不带 lock：@types/node 的大版本按生成时本机 Node 写死
             test ! -f package-lock.json
@@ -76,23 +75,27 @@ jobs:
             # 巨型 .d.ts 会静默崩溃（本地正常），而下方 npm run build 本来就会 node build.ts
             # 真正执行这两者，执行期错误照样暴露。
             if [ "$t" = "react" ]; then
+              grep -q '"build": "tsc && tsc -p tsconfig.build.json && node build.ts"' package.json
               test -f src/entry.ts
               test -f .github/workflows/ci.yml
               test -f pages/index.html
               test -f .npmrc
               grep -q 'ignore-scripts' .npmrc
-              grep -q "<title>smoke-$t</title>" pages/index.html
+              grep -q "{{APP}}" pages/index.html
               grep -q '"rolldown"' package.json
               ! grep -q '"esbuild"' package.json
               grep -q 'rolldown' README.md
-              # LIVE_BASE 开着：完整版 + live 版（entry.js + chunk-*.js + 远程 loader exe）一起验
+              # LIVE_BASE 开着：完整版 + live 版（entry.js + chunk-*.js + 远程 loader exe）+ 下载页一起验
               LIVE_BASE=https://example.github.io/smoke npm run build
-              test -f dist/app.exe
+              test -f dist/smoke-react.exe
+              test -f dist/smoke-react-live.exe
+              test -f dist/index.html
               test -f dist/app.js
               test -f dist/entry.js
-              test -f dist/app-live.exe
               test -n "$(ls dist/chunk-*.js 2>/dev/null)"
+              node -e "const s=require('fs').statSync('dist/smoke-react.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
             else
+              grep -q '"build": "tsc && node build.ts"' package.json
               test ! -f src/entry.ts
               test ! -d .github
               test ! -d pages
@@ -103,14 +106,8 @@ jobs:
               npm run build
               test -f dist/app.exe
               test -f dist/app.js
+              node -e "const s=require('fs').statSync('dist/app.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
             fi
-            node -e "const s=require('fs').statSync('dist/app.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
-            # 换底座：--base 仍是 build.ts 的参数，x64 底座更大（验值真被用上）
-            SMALL=$(node -p "require('fs').statSync('dist/app.exe').size")
-            node build.ts --base=x64
-            BIG=$(node -p "require('fs').statSync('dist/app.exe').size")
-            echo "$t: x86-nowasm $SMALL B -> x64 $BIG B"
-            [ "$BIG" -gt "$SMALL" ]
             cd ..
           done
 
@@ -133,6 +130,7 @@ jobs:
           grep -qx 'package/templates/react/src/App.tsx' files.txt
           grep -qx 'package/templates/react/src/entry.ts' files.txt
           grep -qx 'package/templates/react/icon.ts' files.txt
+          grep -qx 'package/templates/react/tsconfig.build.json' files.txt
           grep -qx 'package/templates/react/.github/workflows/ci.yml' files.txt
           grep -qx 'package/templates/react/pages/index.html' files.txt
           ! grep -qE '^package/templates/[^/]+/(dist|node_modules)/' files.txt

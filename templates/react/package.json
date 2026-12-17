@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A QuickWin desktop app",
   "scripts": {
-    "build": "tsc && node build.ts"
+    "build": "tsc && tsc -p tsconfig.build.json && node build.ts"
   },
   "dependencies": {
     "quickwin": "^3.5.0",
