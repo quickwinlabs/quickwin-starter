@@ -2,8 +2,6 @@
 // create-quickwin —— QuickWin 应用脚手架（零依赖）
 //
 //   npm create -y quickwin@latest my-app
-//   npm create -y quickwin@latest my-app -- --template=minimal
-//   npm create -y quickwin@latest my-app -- --title="我的应用"
 //
 // 模板随 npm 包一起发布（包内 templates/<名字>/），生成就是纯本地拷贝 —— 断网也能用，
 // 且模板和脚手架永远是同一个版本（想用别的模板版本就固定脚手架版本：
@@ -16,7 +14,7 @@
 // 模板契约（templates/ 下每个目录都要满足，patchProject 靠它打补丁）：
 //   _gitignore → .gitignore            （npm 打包含不进 .gitignore，故源文件叫 _gitignore）
 //   package.json: "name": "quickwin-app" 占位名 + @types/node（版本按本机 Node 主版本改写）
-//   src/config.ts: APP_NAME 哨兵（APP_TITLE 为 minimal 这类模板才有，存在才改写）
+//   src/config.ts: APP_NAME 哨兵
 import {
     cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync,
 } from 'node:fs'
@@ -57,7 +55,6 @@ create-quickwin ${VERSION} —— 生成一个 QuickWin 桌面应用骨架
 选项:
   --template=<名字>  用哪个模板（默认 ${DEFAULT_TEMPLATE}）
                     ${templates().join(' | ')}
-  --title=<标题>     窗口标题（默认取目录名；仅对含 APP_TITLE 的模板生效）
   --force, -f        目标目录非空时也照写
   --version, -v      打印版本
   --help, -h         本帮助
@@ -72,7 +69,7 @@ create-quickwin ${VERSION} —— 生成一个 QuickWin 桌面应用骨架
 
 // ── 参数 ──
 const argv = process.argv.slice(2)
-const opts = { dir: '', template: '', title: '', force: false }
+const opts = { dir: '', template: '', force: false }
 for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = (name) => (a === name ? argv[++i] : null) ?? a.slice(name.length + 1)
@@ -87,7 +84,6 @@ for (let i = 0; i < argv.length; i++) {
         fail('--base 已移除：改生成的 build.ts 里的 BASE 常量即可（可选值见该文件 BASES）')
     }
     else if (a === '--template' || a.startsWith('--template=')) opts.template = val('--template')
-    else if (a === '--title' || a.startsWith('--title=')) opts.title = val('--title')
     else if (a.startsWith('-')) fail(`未知参数 ${a}（-h 看用法）`)
     else if (!opts.dir) opts.dir = a
     else fail(`多余的参数 ${a}`)
@@ -99,6 +95,9 @@ if (!opts.dir) {
 
 // ── 模板：名字即 templates/ 下的目录名 ──
 const template = opts.template || DEFAULT_TEMPLATE
+if (template === 'minimal') {
+    fail('minimal 模板已移除，请用默认的 react 模板（去掉 --template 即可）')
+}
 if (!templates().includes(template)) {
     fail(`未知模板 ${template}；可选：${templates().join(' | ')}`)
 }
@@ -109,7 +108,6 @@ const target = resolve(process.cwd(), opts.dir)
 const projectName = basename(target) || PKG_NAME_PLACEHOLDER
 const pkgName = projectName.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[._-]+|[._-]+$/g, '')
     || PKG_NAME_PLACEHOLDER
-const title = opts.title || projectName
 const esc = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 
 function patchProject(dir) {
@@ -141,10 +139,6 @@ function patchProject(dir) {
         fail(`${template}/src/config.ts 里没有 APP_NAME 哨兵，模板可能已改版`)
     }
     cfg = cfg.replace(/(APP_NAME\s*=\s*)'[^']*'/, `$1'${esc(pkgName)}'`)
-    // APP_TITLE 是仍用窗口标题的模板（minimal）才有的；react 已删，存在才改写
-    if (/APP_TITLE\s*=\s*'/.test(cfg)) {
-        cfg = cfg.replace(/(APP_TITLE\s*=\s*)'[^']*'/, `$1'${esc(title)}'`)
-    }
     writeFileSync(cfgPath, cfg)
 
     // 4) 下载页占位符 {{APP}} 由 build.ts 在构建时替换（跟 APP_NAME 走），脚手架不碰 HTML

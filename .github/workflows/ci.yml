@@ -34,7 +34,7 @@ jobs:
       # 脚手架本身的语法不用单独查——node 整文件解析先于执行，真有语法错这步就报错了
 
       # 不带 --template 时生成的必须与 --template=<默认模板> 一模一样
-      # 两侧目录名取得一样，否则包名/APP_NAME/APP_TITLE 这些按目录名改写的字段天然不同
+      # 两侧目录名取得一样，否则包名/APP_NAME 这些按目录名改写的字段天然不同
       - name: Default template
         run: |
           DEFAULT=$(sed -n "s/^const DEFAULT_TEMPLATE = '\([a-z0-9-]*\)'$/\1/p" bin/create-quickwin.js)
@@ -47,8 +47,7 @@ jobs:
 
       # 每个模板都按真实用户走一遍：生成 → 安装 → tsc + 构建。这一步同时验包名改写、
       # @types/node 跟随本机 Node 大版本、_gitignore→.gitignore、APP_NAME 哨兵。
-      # react 模板额外带 live 版（rolldown code splitting + 远程 loader + Pages CI + 下载页）；
-      # minimal 保持朴素单文件（esbuild），只验基础。
+      # 当前唯一模板 react 带 live 版（rolldown code splitting + 远程 loader + Pages CI + 下载页）。
       - name: Build every template
         run: |
           for d in templates/*/; do
@@ -94,19 +93,6 @@ jobs:
               test -f dist/entry.js
               test -n "$(ls dist/chunk-*.js 2>/dev/null)"
               node -e "const s=require('fs').statSync('dist/smoke-react.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
-            else
-              grep -q '"build": "tsc && node build.ts"' package.json
-              test ! -f src/entry.ts
-              test ! -d .github
-              test ! -d pages
-              test ! -f .npmrc
-              grep -q '"esbuild"' package.json
-              ! grep -q '"rolldown"' package.json
-              grep -q 'esbuild' README.md
-              npm run build
-              test -f dist/app.exe
-              test -f dist/app.js
-              node -e "const s=require('fs').statSync('dist/app.exe').size; if(s<1000000) throw new Error('exe too small: '+s); console.log('$t', s, 'bytes')"
             fi
             cd ..
           done
@@ -120,10 +106,7 @@ jobs:
           tar -tzf "$TGZ" | sort > files.txt
           cat files.txt
           grep -qx 'package/bin/create-quickwin.js' files.txt
-          grep -qx 'package/templates/minimal/_gitignore' files.txt
-          grep -qx 'package/templates/minimal/README.md' files.txt
-          grep -qx 'package/templates/minimal/src/main.ts' files.txt
-          grep -qx 'package/templates/minimal/build.ts' files.txt
+          ! grep -q 'templates/minimal' files.txt
           grep -qx 'package/templates/react/_npmrc' files.txt
           grep -qx 'package/templates/react/README.md' files.txt
           grep -qx 'package/templates/react/src/main.tsx' files.txt

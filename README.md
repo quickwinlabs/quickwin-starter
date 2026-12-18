@@ -24,11 +24,7 @@ npm run build        # tsc 类型检查 → rolldown → 图标 → 内嵌，产
 dist\<APP_NAME>.exe   # 直接运行；exe 里嵌的是 QuickJS，运行时不经过 Node
 ```
 
-默认模板是 `react`：JSX 声明式界面 + 系统托盘示例（关窗只是隐藏，托盘图标左键恢复、右键出菜单）。想从最朴素的骨架起步：
-
-```bash
-npm create -y quickwin@latest myapp -- --template=minimal
-```
+模板是 `react`：JSX 声明式界面 + 系统托盘示例（关窗只是隐藏，托盘图标左键恢复、右键出菜单）。
 
 ## 生成的项目
 
