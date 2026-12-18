@@ -79,7 +79,7 @@ dist\<APP_NAME>.exe -o app.log # 或者写到指定文件
 import(`https://hostname/app.js?${Date.now()}`)
 ```
 
-- QuickWin 支持 HTTP 缓存：响应带 `Cache-Control: max-age` 时会落盘到 exe 同目录的 `_cache\`。
+- QuickWin 支持 HTTP 缓存：响应带 `Cache-Control: max-age` 时落盘（完整版默认 exe 同级的 `_cache\`；live 版 loader 把缓存目录设为 `%TEMP%\<APP_NAME>\`，TEMP/TMP 缺失时保持默认）。
 - `Date.now()` 保证每次都取新版，否则要设置响应头 `Cache-Control: no-cache`。
 - 可以配置 Code Splitting 利用缓存减少资源加载时间。
 - live 版的 chunk 文件名带 `--IMM--`（如 `chunk-vendor--IMM--a1b2c3.js`），内容不变则文件名不变：服务器可对这些 chunk 设 `Cache-Control: immutable`（永久缓存），只有 `entry.js` 每次带 `?ts=` 强取新版。

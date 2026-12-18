@@ -94,7 +94,13 @@ if (LIVE_BASES.length === 0) {
             ],
         },
     })
+    // 缓存目录挪到 %TEMP%/<APP_NAME>（live loader 在拉 entry.js 前通过运行时必有的
+    // HTTP 缓存 API 设置；TEMP/TMP 都没有就不动，走默认的 exe 同级 _cache）。
+    // Win32 路径规范化会折叠重复分隔符，不必先去尾斜杠
     const loader =
+        `import { getenv } from 'std'\n` +
+        `const TEMP = getenv('TEMP') || getenv('TMP')\n` +
+        `if (TEMP) __httpCache__.dir = TEMP + ${JSON.stringify('\\' + appName)}\n` +
         `const BASES = ${JSON.stringify(LIVE_BASES)}\n` +
         `for (const base of BASES) {\n` +
         `    try { await import(base + '/entry.js?ts=' + Date.now()); break }\n` +
