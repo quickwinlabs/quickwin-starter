@@ -49,7 +49,7 @@ dist\<APP_NAME>.exe   # 直接运行；exe 里嵌的是 QuickJS，运行时不�
 2. 用 rolldown 编译 JS bundle（`dist\app.js`）
 3. 将图标嵌入 exe 底座（没有 `assets/icon.svg` 就跳过）
 4. 将 JS bundle 压缩并嵌入 exe
-5. 设了 `LIVE_BASE` 时另产 live 版：`dist\` 里 `entry.js` + `chunk-*.js` + `<APP_NAME>-live.exe`（后者只内嵌远程 loader，启动时拉最新代码）
+5. 设了 `LIVE_BASE` 时另产 live 版：`dist\` 里 `entry.js` + `chunk-*.js` + `<APP_NAME>-live.exe`（后者启动时拉最新代码，需联网；完整版代码内嵌 exe，可离线使用）
 6. 生成下载页 `dist\index.html`（`pages/index.html` 里的 `{{APP}}` 替换成 `APP_NAME`）
 
 ## 底座
