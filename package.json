@@ -1,6 +1,6 @@
 {
   "name": "create-quickwin",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Scaffold a QuickWin desktop app (QuickJS + Win32)",
   "type": "module",
   "bin": {
