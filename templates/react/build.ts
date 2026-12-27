@@ -56,6 +56,19 @@ function embed(exe: Buffer, js: Buffer): Buffer {
 // mainFields，当前依赖都走 exports 不受影响
 const roll = (input: string) => rolldown({ input, external: EXTERNALS, platform: 'neutral', transform: TRANSFORM })
 
+// HTTP 缓存目录统一挪到 %TEMP%/<APP_NAME>/cache（完整版 banner 与 live 版 loader
+// 共用）；运行时写缓存会递归创建缺失的父目录（ensure_cache_dirW）。
+// 单文件版也可能发 HTTP 请求，而 exe 可能放在只读目录（如 Program Files），exe 同级
+// 默认 _cache 写不进去；缓存本身可丢，放 Temp 无妨。TEMP/TMP 都没有就不动，走默认。
+// Win32 路径规范化会折叠重复分隔符，不必先去尾斜杠。
+// 完整版 banner 原样插在打包产物顶部，用 IIFE + __qw 前缀避免与业务顶层变量冲突。
+const cacheDirSetup =
+    `import { getenv as __qwGetenv } from 'std'\n` +
+    `;(() => {\n` +
+    `    const __qwTmp = __qwGetenv('TEMP') || __qwGetenv('TMP')\n` +
+    `    if (__qwTmp && typeof __httpCache__ !== 'undefined') __httpCache__.dir = __qwTmp + ${JSON.stringify('\\' + appName + '\\cache')}\n` +
+    `})()\n`
+
 // 图标盖进底座
 let exe: Buffer = readFileSync(exeSrc)
 if (existsSync(ICON_SVG)) {
@@ -70,7 +83,9 @@ if (existsSync(ICON_SVG)) {
 console.log(`[2/3] rolldown full (base=${BASE} -> ${exeName})`)
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
-await (await roll(ENTRY)).write({ file: `${OUT}/app.js`, format: 'es', codeSplitting: false })
+await (await roll(ENTRY)).write({
+    file: `${OUT}/app.js`, format: 'es', codeSplitting: false, banner: cacheDirSetup,
+})
 const js = readFileSync(`${OUT}/app.js`)
 const full = embed(exe, js)
 writeFileSync(`${OUT}/${appName}.exe`, full)
@@ -94,13 +109,9 @@ if (LIVE_BASES.length === 0) {
             ],
         },
     })
-    // 缓存目录挪到 %TEMP%/<APP_NAME>（live loader 在拉 entry.js 前通过运行时必有的
-    // HTTP 缓存 API 设置；TEMP/TMP 都没有就不动，走默认的 exe 同级 _cache）。
-    // Win32 路径规范化会折叠重复分隔符，不必先去尾斜杠
+    // live loader 在拉 entry.js 前先设置缓存目录（同完整版 banner）
     const loader =
-        `import { getenv } from 'std'\n` +
-        `const TEMP = getenv('TEMP') || getenv('TMP')\n` +
-        `if (TEMP) __httpCache__.dir = TEMP + ${JSON.stringify('\\' + appName)}\n` +
+        cacheDirSetup +
         `const BASES = ${JSON.stringify(LIVE_BASES)}\n` +
         `for (const base of BASES) {\n` +
         `    try { await import(base + '/entry.js?ts=' + Date.now()); break }\n` +
